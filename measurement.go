@@ -158,7 +158,7 @@ func MeasureMavenTests(db *gorm.DB, repoDir, javaVer string, commit models.Commi
 	// fmt.Println("- junit testcase: ", path, tc.ClassName, testName)
 
 	// read testcase ignore file
-	tcignoreMap, errIgn := ReadTCIgnoreMap(".tcignore/" + packName)
+	tcignoreMap, errIgn := ReadTCIgnoreMap(".tcignore/" + strings.TrimSuffix(packName, "."))
 	if errIgn != nil {
 		log.Println("***> ERROR reading list of ignored testcases: ", errIgn)
 	}
