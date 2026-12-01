@@ -1,0 +1,10 @@
+# Files read inside the Linux container must keep LF line endings
+*.go text eol=lf
+*.sh text eol=lf
+*.env text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.jfc text eol=lf
+Dockerfile text eol=lf
+.versions/* text eol=lf
+.tcignore/* text eol=lf
