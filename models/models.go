@@ -46,7 +46,7 @@ func init() {
 			Logger:                                   logger.Default.LogMode(logger.Silent),
 			DisableForeignKeyConstraintWhenMigrating: true,
 			SkipDefaultTransaction:                   true,
-			CreateBatchSize:                          1000,
+			CreateBatchSize:                          500,
 		})
 
 	*/
@@ -56,7 +56,7 @@ func init() {
 		Logger:                                   logger.Default.LogMode(logger.Silent),
 		DisableForeignKeyConstraintWhenMigrating: true,
 		SkipDefaultTransaction:                   true,
-		CreateBatchSize:                          1000,
+		CreateBatchSize:                          500,
 	})
 
 	if err != nil {

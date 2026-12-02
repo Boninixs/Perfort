@@ -32,6 +32,34 @@ type MvnTestResult struct {
 	TimeElapsed float64
 }
 
+const moduleClasspathFile = "perfort-classpath.txt"
+
+// BuildModuleClasspaths writes the dependency classpath of every module to
+// <module>/perfort-classpath.txt in a single run from the root reactor.
+// Running Maven inside a module fails for projects whose parent version is a
+// property (e.g. TeaStore's ${teastoreversion}), because the installed sibling
+// poms cannot be resolved outside the reactor.
+func BuildModuleClasspaths(repoDir, javaVer string) {
+	cmd := exec.Command("mvn", "-q", "dependency:build-classpath", "-Dmdep.outputFile="+moduleClasspathFile)
+	cmd.Dir = repoDir
+	cmd.Env = append(os.Environ(), "JAVA_HOME="+javaVer)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		log.Printf("mvn dependency:build-classpath failed in %s: %s\n%s", repoDir, err, output)
+		fmt.Printf("mvn dependency:build-classpath failed in %s: %s\n", repoDir, err)
+	}
+}
+
+// GetModuleClasspath returns the classpath written by BuildModuleClasspaths,
+// falling back to running Maven inside the module.
+func GetModuleClasspath(modulePath, javaVer string) string {
+	content, err := os.ReadFile(modulePath + string(os.PathSeparator) + moduleClasspathFile)
+	if err != nil {
+		log.Printf("classpath file not found for %s (%s), running Maven in the module\n", modulePath, err)
+		return GetMavenDependenciesClasspath(modulePath, javaVer)
+	}
+	return strings.TrimSpace(string(content))
+}
+
 func GetMavenDependenciesClasspath(path, javaVer string) string {
 	logfile := "maven-classpath.log"
 
@@ -79,6 +107,10 @@ func getClasspath(path string) string {
 			if len(row) > 6 {
 				if bytes.Equal(row[7:], []byte("Dependencies classpath:")) {
 					found = true
+					// separate the blocks of different modules in a reactor build
+					if classpath != "" && !strings.HasSuffix(classpath, ":") {
+						classpath += ":"
+					}
 				}
 			}
 		}
@@ -375,7 +407,9 @@ func RunMavenTestCase(db *gorm.DB, path, module string, tc *models.TestCase, mea
 		for {
 			select {
 			case <-stop:
-				db.CreateInBatches(resources, 1000)
+				if errBatch := db.CreateInBatches(resources, dbBatchSize).Error; errBatch != nil {
+					log.Println("ERROR saving resources: ", errBatch)
+				}
 				return
 			default:
 				resource, err := MonitorProcess(pid, mr.ID)

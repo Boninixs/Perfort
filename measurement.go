@@ -153,7 +153,6 @@ func MeasureMavenTests(db *gorm.DB, repoDir, javaVer string, commit models.Commi
 	}
 	profiler = localpath + string(os.PathSeparator) + profiler
 
-	mavenClasspath := GetMavenDependenciesClasspath(repoDir, javaVer)
 	// log.Println("- junit testcase: ", path, tc.ClassName, testName)
 	// fmt.Println("- junit testcase: ", path, tc.ClassName, testName)
 
@@ -162,6 +161,8 @@ func MeasureMavenTests(db *gorm.DB, repoDir, javaVer string, commit models.Commi
 	if errIgn != nil {
 		log.Println("***> ERROR reading list of ignored testcases: ", errIgn)
 	}
+
+	BuildModuleClasspaths(repoDir, javaVer)
 
 	for _, module := range projectModules {
 		// fmt.Printf("\n*** Module: %s\n\n", module)
@@ -179,9 +180,14 @@ func MeasureMavenTests(db *gorm.DB, repoDir, javaVer string, commit models.Commi
 			fmt.Printf("cannot find surefire results in path: %s - %s\n", path+"/target/surefire-reports/", err.Error())
 		} else {
 
-			localClasspath := ".:" + repoDir + "/target/test-classes/:" + repoDir + "/target/classes:"
-			if module != "" {
-				localClasspath += module + "/target/test-classes/:" + module + "/target/classes/:"
+			// Each module has its own compiled classes and dependencies (multi-module projects)
+			mavenClasspath := GetModuleClasspath(path, javaVer)
+			localClasspath := path + "/target/test-classes:" + path + "/target/classes"
+			if path != repoDir {
+				// The tracer reads the database settings from .env in the test's working directory
+				if errEnv := copyFile(repoDir+"/.env", path+"/.env"); errEnv != nil {
+					log.Println("ERROR copying .env to module ", module, ": ", errEnv)
+				}
 			}
 
 			for _, file := range files {
@@ -432,7 +438,9 @@ func MeasureRandoopTests(db *gorm.DB, repoDir, file, buildTool, buildToolClasspa
 					for i := range resources {
 						resources[i].RunID = rr.ID
 					}
-					db.CreateInBatches(resources, 1000)
+					if errBatch := db.CreateInBatches(resources, dbBatchSize).Error; errBatch != nil {
+						log.Println("ERROR saving resources: ", errBatch)
+					}
 
 					// ATTENTION: deprecates perfmetric changed by resources implemented above
 					// for _, perfMetric := range perfMetrics {

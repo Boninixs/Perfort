@@ -61,7 +61,9 @@ func RunJUnitTestCase(db *gorm.DB, repoDir, module, javaHome string, tc *models.
 					active = false
 					//save
 					// log.Println("saving resources: ", len(resources))
-					db.CreateInBatches(resources, 1000)
+					if errBatch := db.CreateInBatches(resources, dbBatchSize).Error; errBatch != nil {
+						log.Println("ERROR saving resources: ", errBatch)
+					}
 					// log.Println("saved resources... ", len(resources))
 					SaveJFRMetrics(db, run.ID, tc.ID)
 					// log.Println("saved jvm...")
@@ -78,7 +80,9 @@ func RunJUnitTestCase(db *gorm.DB, repoDir, module, javaHome string, tc *models.
 						// fmt.Println("Testcase monitoring timed out: ", tc.ClassName, "#", tc.Name)
 						// log.Println("Testcase monitoring timed out", tc.ClassName, "#", tc.Name)
 
-						db.CreateInBatches(resources, 1000)
+						if errBatch := db.CreateInBatches(resources, dbBatchSize).Error; errBatch != nil {
+							log.Println("ERROR saving resources: ", errBatch)
+						}
 						// fmt.Println("saved resources... ", len(resources))
 						SaveJFRMetrics(db, run.ID, tc.ID)
 						// fmt.Println("saved jvm...")
@@ -137,12 +141,20 @@ func RunJUnitTestCase(db *gorm.DB, repoDir, module, javaHome string, tc *models.
 		junitPlatform := localpath + "/junit-platform-console-standalone-1.12.2.jar"
 		jfrSettings := localpath + "/jfr/PerfoRT.jfc"
 		jfrFilename = localpath + jfrFilename
+		// Run ids restart when the database is recreated: never import the recording of an older run
+		os.Remove(jfrFilename)
 
 		runID := strconv.Itoa(int(run.ID))
 
+		// Tests run from their own module directory (repoDir itself for single-module projects)
+		workDir := repoDir
+		if module != "" {
+			workDir = repoDir + "/" + module
+		}
+
 		// Build classpath
-		classpath := fmt.Sprintf(".:"+repoDir+"/target/test-classes:"+repoDir+"/target/classes:%s:%s:%s:%s",
-			profiler, junitPlatform, mavenClasspath, tracerClasspath)
+		classpath := fmt.Sprintf(".:%s:%s:%s:%s:%s",
+			localClasspath, profiler, junitPlatform, mavenClasspath, tracerClasspath)
 
 		// Build the full Java command
 		cmdArgs := []string{
@@ -159,38 +171,6 @@ func RunJUnitTestCase(db *gorm.DB, repoDir, module, javaHome string, tc *models.
 		// Print command (for debugging)
 		log.Println("Running:", javaHome+"/bin/java", cmdArgs)
 
-		//////////////////////////////
-		// Build the full Java command string
-		cmdStr := fmt.Sprintf(`%s/bin/java -javaagent:%s -Dpackage.name=%s -Dhash=%s -Drun_id=%s -XX:StartFlightRecording=maxsize=200M,filename=%s,settings=%s -cp "%s" org.junit.platform.console.ConsoleLauncher --select-method=%s#%s`,
-			javaHome, javaAgent, packageName, commit.CommitHash, runID, jfrFilename, jfrSettings, classpath, tc.ClassName, testName)
-
-		// Path do script
-		scriptPath := repoDir + "/" + ".sh"
-
-		// Criar script .sh
-		scriptContent := fmt.Sprintf("#!/bin/bash\n\n%s\n", cmdStr)
-		err2 := os.WriteFile(scriptPath, []byte(scriptContent), 0755)
-		if err2 != nil {
-			log.Fatalf("Erro ao criar script: %v", err2)
-		}
-
-		// Executar script via bash
-		var outb, errb bytes.Buffer
-		cmd2 := exec.CommandContext(ctx, "bash", scriptPath)
-		cmd2.Stdout = &outb
-		cmd2.Stderr = &errb
-		cmd2.Dir = repoDir
-
-		err2 = cmd2.Run()
-		if err2 != nil {
-			log.Printf("Erro ao executar script: %v", err2)
-		}
-
-		// Exibir outputs
-		log.Println("STDOUT:", outb.String())
-		log.Println("STDERR:", errb.String())
-		////////////////////////////////////////////
-
 		// Run command
 		// cmd := exec.Command(javaHome+"/bin/java", cmdArgs...)
 		// cmd.Stdout = os.Stdout
@@ -200,11 +180,14 @@ func RunJUnitTestCase(db *gorm.DB, repoDir, module, javaHome string, tc *models.
 		// cmd.Dir = "/home/farah/eclipse-workspace/method-timing-agent-maven"
 		// cmd.Dir = repoDir
 
-		// var outb, errb bytes.Buffer
+		var outb, errb bytes.Buffer
 		cmd = exec.CommandContext(ctx, javaHome+"/bin/java", cmdArgs...)
 		cmd.Stdout = &outb
 		cmd.Stderr = &errb
-		cmd.Dir = repoDir
+		cmd.Dir = workDir
+		// On timeout, let the JVM run its shutdown hooks: the tracer stores the calls and JFR its recording there
+		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+		cmd.WaitDelay = 2 * time.Minute
 
 		err := cmd.Start()
 		if cmd.Process != nil {
@@ -217,6 +200,8 @@ func RunJUnitTestCase(db *gorm.DB, repoDir, module, javaHome string, tc *models.
 			err = cmd.Wait()
 			// fmt.Println(ctx.Err())
 			stop <- true
+			log.Println("STDOUT:", outb.String())
+			log.Println("STDERR:", errb.String())
 			if ctx.Err() == context.DeadlineExceeded {
 				// log.Println("DeadlineExceeded...")
 				// fmt.Println("DeadlineExceeded...")

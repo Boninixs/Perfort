@@ -358,7 +358,9 @@ func RunGradleTestCase(db *gorm.DB, path string, tc *models.TestCase, measuremen
 			select {
 			case <-stop:
 
-				db.CreateInBatches(resources, 1000)
+				if errBatch := db.CreateInBatches(resources, dbBatchSize).Error; errBatch != nil {
+					log.Println("ERROR saving resources: ", errBatch)
+				}
 				return
 			default:
 				resource, err := MonitorProcess(pid, mr.ID)

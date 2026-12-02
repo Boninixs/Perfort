@@ -17,6 +17,9 @@ services:
   perfort:
     build: ./docker
     platform: linux/amd64
+    # The tracer jar ignores .env and always connects to localhost:5432/perfort as
+    # postgres/password, so this container shares the network of the postgres service.
+    network_mode: "service:postgres"
     depends_on:
       postgres:
         condition: service_healthy

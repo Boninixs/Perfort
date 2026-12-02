@@ -30,6 +30,10 @@ type Event struct {
 	Values map[string]interface{} `json:"values"`
 }
 
+// dbBatchSize keeps batch inserts under PostgreSQL's limit of 65535 parameters per
+// statement (jvms has about 100 columns).
+const dbBatchSize = 500
+
 func SaveJFRMetrics(db *gorm.DB, runID uint, tcID uint) {
 	// log.Println("****************** SaveJFRMetrics", time.Now())
 	// generate json
@@ -58,6 +62,11 @@ func SaveJFRMetrics(db *gorm.DB, runID uint, tcID uint) {
 
 			// read our opened jsonFile as a byte array.
 			jsonJFR, _ := ioutil.ReadAll(jsonFile)
+			// The JSON is about 20 times larger than the .jfr, which is kept and can be converted again
+			jsonFile.Close()
+			if errRemove := os.Remove(jsonFilename); errRemove != nil {
+				log.Println("ERROR removing "+jsonFilename+": ", errRemove)
+			}
 
 			// GJson
 			result := gjson.Get(string(jsonJFR), "recording.events")
@@ -88,7 +97,9 @@ func SaveJFRMetrics(db *gorm.DB, runID uint, tcID uint) {
 					}
 
 					// fmt.Printf("%#v\n", event.Values)
-					layout := "2006-01-02T15:04:05.000000000-07:00"
+					// RFC3339Nano accepts any number of fractional digits and both "Z" and "-03:00"
+					// (jfr prints UTC timestamps with "Z", e.g. inside the Docker container)
+					layout := time.RFC3339Nano
 					startTimeStr, ok := event.Values["startTime"].(string)
 					if ok {
 
@@ -680,7 +691,7 @@ func SaveJFRMetrics(db *gorm.DB, runID uint, tcID uint) {
 							// ERROR in jdk.OldObjectSample: cannot parse allocationTime value.  parsing time "2022-08-27T18:44:26.019938-03:00" as "2006-01-02T15:04:05.000000000-07:00": cannot parse ":00" as ".000000000"
 							var at time.Time
 							atStr := event.Values["allocationTime"].(string)
-							layoutAT := "2006-01-02T15:04:05.999999-07:00"
+							layoutAT := time.RFC3339Nano
 							at, err = time.Parse(layoutAT, atStr)
 							if err != nil {
 								log.Println("ERROR in jdk.OldObjectSample: cannot parse allocationTime value. ", err)
@@ -923,7 +934,9 @@ func SaveJFRMetrics(db *gorm.DB, runID uint, tcID uint) {
 			// }
 			jfrValues := maps.Values(jfrMap)
 			// fmt.Println("jfrValues: ", len(jfrValues))
-			db.CreateInBatches(jfrValues, 1000)
+			if errBatch := db.CreateInBatches(jfrValues, dbBatchSize).Error; errBatch != nil {
+				log.Println("ERROR saving jfrValues: ", errBatch)
+			}
 
 		}
 

@@ -17,7 +17,7 @@ PerfoRT is a tool that automates the measurement of performance regression in Ja
 
 PerfoRT runs on **Linux** (it relies on `bash` and on Linux paths). Install:
 
-- [Go](https://go.dev/doc/install) 1.19 or newer
+- [Go](https://go.dev/doc/install) 1.20 or newer
 - [PostgreSQL](https://www.postgresql.org/download/)
 - [Maven](https://maven.apache.org/install.html) (and [Gradle](https://gradle.org/install/) for Gradle projects)
 - Every Java version used by the target project, installed at **`/usr/lib/jvm/java-<N>-openjdk-amd64`** (e.g. `java-8-openjdk-amd64`, `java-11-openjdk-amd64`). PerfoRT reads the version from `pom.xml` and uses Java 11 when none is declared.
