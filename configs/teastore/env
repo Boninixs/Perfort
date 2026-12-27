@@ -1,0 +1,11 @@
+db_user="postgres"
+db_pass="password"
+db_name="perfort"
+db_host="localhost"
+db_port="5432"
+repository="https://github.com/DescartesResearch/TeaStore"
+package="tools.descartes.teastore."
+runs=10
+min_test_time=0.0
+monitoring_time=0.1
+testcase_timeout=1800

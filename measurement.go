@@ -129,6 +129,13 @@ func MeasureMavenTests(db *gorm.DB, repoDir, javaVer string, commit models.Commi
 	// fmt.Println("modules: ", projectModules)
 	path := repoDir
 	packName := os.Getenv("package")
+	// Prefixes the tracer records: trace_packages (comma-separated) for projects
+	// without a common package prefix, such as TrainTicket; package otherwise.
+	// package still names the files in .versions/ and .tcignore/.
+	tracePackages := os.Getenv("trace_packages")
+	if tracePackages == "" {
+		tracePackages = packName
+	}
 
 	minTestTime := 0.0
 	minTestTimeStr, ok := os.LookupEnv("min_test_time")
@@ -231,7 +238,7 @@ func MeasureMavenTests(db *gorm.DB, repoDir, javaVer string, commit models.Commi
 										fmt.Println("Error creating test case: ", errTC.Error())
 									}
 									// RunMavenTestCase(db, repoDir, module, tc, measurement.ID, commit)
-									RunJUnitTestCase(db, repoDir, module, javaVer, tc, measurement, commit, packName, profiler, localpath, mavenClasspath, localClasspath, tracerClasspath)
+									RunJUnitTestCase(db, repoDir, module, javaVer, tc, measurement, commit, tracePackages, profiler, localpath, mavenClasspath, localClasspath, tracerClasspath)
 									// <-guard
 									// count++
 									// }(count)

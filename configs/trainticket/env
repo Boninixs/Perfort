@@ -1,0 +1,12 @@
+db_user="postgres"
+db_pass="password"
+db_name="perfort"
+db_host="localhost"
+db_port="5432"
+repository="https://github.com/FudanSELab/train-ticket"
+package="trainticket."
+trace_packages="adminbasic.,adminorder.,adminroute.,admintravel.,adminuser.,assurance.,auth.,cancel.,com.trainticket.,config.,consign.,consignprice.,contacts.,delivery.,edu.fudan.,execute.,fdse.microservice.,food.,food_delivery.,foodsearch.,gateway.,inside_payment.,notification.,order.,other.,plan.,preserve.,preserveOther.,price.,rebook.,route.,seat.,security.,ticketinfo.,train.,trainFood.,travel.,travel2.,travelplan.,user.,verifycode.,waitorder."
+runs=10
+min_test_time=0.0
+monitoring_time=0.1
+testcase_timeout=1800
